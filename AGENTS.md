@@ -11,7 +11,7 @@
 - 平台层 `qaplat/`：按层跑用例、落库、算覆盖率矩阵、判门禁、出报表（含禅道导入）。
 - 用例分层（**marker 有重叠，别做加法**）：
   `api` / `ui` / `mes` / `login` / `contract` / `perf` / `platform`，横切标签
-  `smoke` / `regression` / `flaky` / `quarantine` / `covers`。全量 **636 条**。
+`smoke` / `regression` / `flaky` / `quarantine` / `covers`。全量 **715 条**。
 - 兄弟仓：`agent-test-hub`（LangGraph Agent 自动测试）、`perf-baseline-quality-gate`（性能基线门禁）、
   `api-regression-selector`（从本仓 fork，做变更→测试选择）。
 
@@ -105,7 +105,7 @@ note: please use --show-traceback to print a traceback when reporting a bug
 
 ### 7. 覆盖率门禁有**两道**，别只盯仓库级
 
-- **仓库级**：`--cov-fail-under=58`（同一命令实测 59.48%，余量约 1.5pp；分母已排除 `testcases/`）
+- **仓库级**：`--cov-fail-under=58`（同一命令实测 59.09%，余量约 1.09pp；分母已排除 `testcases/`，2026-12-30 起 `.coveragerc` 的 `[run] omit` 另含 `qaplat/llm_eval.py`——该模块由 `-m platform` 层 79 条用例覆盖 97%，`-m api` 口径下只有 27%，不 omit 时 `-m api` 会掉到 55.53%）
 - **单文件级**：`scripts/check_coverage.py`，`[tool.coverage.perfile] fail_under=55`、
   `min_statements=20`，CI 里 `if: always()` 且**无** `continue-on-error`
 

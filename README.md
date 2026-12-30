@@ -62,6 +62,9 @@
   包名为什么叫 `qaplat` 而不是 `platform`。本 README 只说平台层是什么，这份说怎么用。
 - [`docs/platform-metrics-report.md`](docs/platform-metrics-report.md)：平台层实测报告。
   **是时点快照，不是当前值** —— 引用里面任何一个数字前，先看它的采集时间与基线 commit。
+- [`docs/platform-llm-eval.md`](docs/platform-llm-eval.md)：LLM / Agent 评测（`qaplat eval`）。
+  规则层、judge 校准（kappa / 漏放率）、Agent 轨迹三层判定与 JSONL schema、指标公式、退出码；
+  样例数据在 `data/llm_eval/`（手工构造的合成演示数据，不是真实模型评测结果）。
 - [`docs/mixed-flow-usage.md`](docs/mixed-flow-usage.md)：混合链路（接口造数 → UI 走流程 →
   接口校验）的使用方式、架构与边界。契约冻结在 `FROZEN_MESWEB.md`，这份只讲怎么用、做到哪为止。
 - [`docs/sql_practice.md`](docs/sql_practice.md)：SQL 数据校验练习。「业务返回 200」不等于
@@ -92,13 +95,13 @@ commit 与工作副本路径。保留是为了追溯「当时为什么这么做�
 | 问题 | 答案 |
 |---|---|
 | **测什么** | 一个带本地 Mock 后端的物料管理系统（`mock_server/`）：接口契约、UI 流程、业务状态机，以及三者的混合链路 |
-| **有多少用例** | **636** 条（`pytest --collect-only -q`）= 49 接口 + 34 UI + 64 MES + 29 登录 + 224 契约 + 236 平台层自测 |
+| **有多少用例** | **715** 条（`pytest --collect-only -q`）= 49 接口 + 34 UI + 64 MES + 29 登录 + 224 契约 + 315 平台层自测 |
 | **怎么跑** | `pip install -r requirements.txt` → `pytest -m smoke -q`（核心链路）→ `pytest -q`（全量） |
 | **看什么** | [在线报表](https://lefan17.github.io/fullstack-test-framework/)：最近轮次 / 接口覆盖矩阵 / 失败归因 / 契约漂移 |
 | **凭什么信它不是摆设** | 契约缺陷用 `xfail(strict=True)` 钉住（DEF-01~04 共 **11** 个 nodeid）——修好即 XPASS 变红，缺陷单会自己找上门；登录缺陷反过来，用**绿用例断言「当前确实是这个行为」**：[`docs/defects.md`](docs/defects.md) |
 | **数字哪来的** | [`docs/evidence/summary.json`](docs/evidence/summary.json)：每条指标都带来源、生成时间与复核命令 |
 | **CI** | 9 个 job；其中 UI 组**不阻塞**（打公网 saucedemo，失败归因不可靠），理由与退出条件见 [`docs/质量门禁策略.md`](docs/质量门禁策略.md) |
-| **换个系统还跑得动吗** | 能：容器里 `pytest -m "not ui"` → **591 passed / 11 xfailed**，与 Windows 逐条一致。过程中修掉一条只在 Linux 暴露的解释器误判（[`docs/Linux环境排查手册.md`](docs/Linux环境排查手册.md)） |
+| **换个系统还跑得动吗** | 能：容器里 `pytest -m "not ui"` 在 636 条基线时实测 **591 passed / 11 xfailed**（当时 Linux 容器验证；当前 715 条基线在 Windows 实测 670 passed / 34 deselected / 11 xfailed），与 Windows 逐条一致。过程中修掉一条只在 Linux 暴露的解释器误判（[`docs/Linux环境排查手册.md`](docs/Linux环境排查手册.md)） |
 
 > 下面各节与 `docs/` 里是完整论证——设计取舍、踩坑记录、面试追问预案。
 > 这一节只回答三件事：这是什么、怎么跑、凭什么信。
@@ -141,7 +144,7 @@ data/         数据层       —— 配置档案（config.yaml / config.staging
                             config.prod.yaml）、users.json 测试数据、schemas.py 契约
 common/       工具层       —— YAML 读取、统一断言封装、环境分层加载（config.py）
 scripts/      工程化脚本   —— 提交信息规范校验（check_commit_msg.py）
-qaplat/       平台层       —— 契约驱动的测试平台自身（门禁分层 / 度量库 / 覆盖矩阵 / 报表）
+qaplat/       平台层       —— 契约驱动的测试平台自身（门禁分层 / 度量库 / 覆盖矩阵 / 报表 / LLM·Agent 评测）
 mes_web/      本地 Demo Web —— UI 混合链路用的被测站点（故意简单，不依赖公网）
 traffic-replay/ 流量回放（批次 2）—— 独立子项目，自带 pytest.ini 与 conftest.py
 conftest.py   全局 fixture —— 配置、接口对象、报告钩子
@@ -447,7 +450,7 @@ pytest --html=report.html --self-contained-html
 | 契约-自动导出 | 224 | 从 FastAPI 自动导出 `docs/openapi.json`（29 operation）并做漂移门禁；schemathesis 属性测试按 spec 生成请求 + 手写契约与自动导出的逐条对照。扫出 6 类真实契约缺陷：DEF-05/06 已修并由正常用例固化，DEF-01~04 共 11 条 `xfail(strict=True)` 钉住 |
 | 契约-登录 | 29 | 用 5 种设计方法推出的 30 条用例（等价类/边界值/判定表/场景法/错误推测），钉住被测服务当前行为并标注 6 个已知缺陷（FIND-01~06） |
 | UI-Demo Web / 混合链路 | 20 | 本地 Demo Web 的页面与接口断言 15 条（`test_mes_web_app.py`，不起浏览器）+ 页面操作与接口校验的混合链路 5 条（`test_mes_mixed_flow.py`，用浏览器） |
-| 平台层（qaplat 自测） | 236 | 门禁分层表达式、度量库、覆盖矩阵 registry、报表 CLI、采集插件分类、跨盘 nodeid 补前缀、per-file 覆盖率脚本契约等平台自身的用例（`testcases/platform/`） |
+| 平台层（qaplat 自测） | 315 | 门禁分层表达式、度量库、覆盖矩阵 registry、报表 CLI、采集插件分类、跨盘 nodeid 补前缀、per-file 覆盖率脚本契约、LLM / Agent 评测（规则检查 / judge 校准 / Agent 轨迹）等平台自身的用例（`testcases/platform/`） |
 | 数据隔离 | 会话级 1 项 | 会话结束时各表行数与关键数值列合计（库存可用/占用/已发料、流水数量与账面余额）必须回到基线，且流水余额链逐笔自洽（见下方"数据隔离"一节） |
 
 业务全链路那些用例**不依赖公网**：`testcases/mes/` 的 session 级 fixture 会自己
@@ -561,7 +564,7 @@ UI 与接口操作不到同一份数据、闭环是断的，所以这条打的�
 | 已登记为用例编号的前缀 | `LC`（30 个编号 / 17 个函数 / 27 个 nodeid） |
 | 一条 nodeid 承载多个编号 | `test_lc22_to_lc25_decision_table` → LC-22、LC-23、LC-24、LC-25 |
 | 未解析（抽到编号却找不到 nodeid） | 0 |
-| 无编号 nodeid（装全依赖 + 两条线全部合入） | **609**：contract 224、platform **236**、mes 64、api 49、ui 34、login 2 |
+| 无编号 nodeid（装全依赖 + 两条线全部合入） | **688**：contract 224、platform **315**、mes 64、api 49、ui 34、login 2 |
 
 > **无编号那一行的数字随收集范围变，写死会过期——三组数字都对，差的是"跑在哪个树"。**
 > 同一台机器上：依赖没装齐时（`test_schemathesis_properties.py` 收集报
@@ -589,6 +592,9 @@ UI 与接口操作不到同一份数据、闭环是断的，所以这条打的�
 > 最后给 `perf/run_load.py` 的两处传输层缺陷补 12 条平台用例（连接失败要如实返回、
 > 代理不能劫持本机请求）后是
 > **636** 条收集 / **609** 条无编号（contract 224、platform **236**、mes 64、api 49、ui 34、login 2）
+> 再给 qaplat 新增 `qaplat/llm_eval.py`（LLM / Agent 评测：规则检查、judge 校准、Agent 轨迹）
+> 并补 79 条平台用例（新增 `testcases/platform/test_llm_eval.py`）后是
+> **715** 条收集 / **688** 条无编号（contract 224、platform **315**、mes 64、api 49、ui 34、login 2）
 > ——上表那一行就是最后这组。**脚本的原始输出才是权威**：
 > README 只钉"有编号的 30 / 27"这一组，它与装了哪些依赖、树里有哪些文件都无关，不会漂。
 > 复现：`python scripts/case_index.py`（它自己调 `python -m pytest --collect-only` 取 nodeid；
@@ -643,7 +649,7 @@ UI 与接口操作不到同一份数据、闭环是断的，所以这条打的�
 没有一条是别人写进来的。
 
 写在这里不是辩解，是因为它恰好是本仓库最值得说的一件事：**这个仓库的大部分代码是
-AI 编码代理写的，而它现在是 636 条用例、84% 覆盖、9 个 job 全绿的状态。**
+AI 编码代理写的，而它现在是 715 条用例、85% 覆盖、9 个 job 全绿的状态。**
 身份没统一是工程疏漏（后续提交已改用同一身份），但「AI 写的代码要过什么闸才敢上线」
 这个问题的答案不在这里——在 [`设计要点`](#设计要点面试会问)（幂等重试、代理回退、耗时口径）、
 `qaplat/` 的四层门禁，以及 [`docs/质量门禁策略.md`](docs/质量门禁策略.md) 那份被
@@ -758,7 +764,7 @@ AI 编码代理写的，而它现在是 636 条用例、84% 覆盖、9 个 job �
 > **一个容易看错的点**：`api` 与 `mes`、`login` 三个标记有**重叠** ——
 > `testcases/mes/` 的用例同时打了 `mes` 和 `api`，`testcases/login/` 的同时打了
 > `login` 和 `api`。所以 `-m api` 选到 132 条（49 条接口目录 + 54 条 MES + 29 条登录），
-> **这些数字不能相加**。全量共 636 条 = 49 接口 + 34 UI + 64 MES + 29 登录 + 224 契约 + 236 平台层自测。
+> **这些数字不能相加**。全量共 715 条 = 49 接口 + 34 UI + 64 MES + 29 登录 + 224 契约 + 315 平台层自测。
 > 另有 2 条性能基线用例（`-m perf`）挂在接口目录里，`-m 'api and not perf'` 是 130 条。
 > 契约那 224 条是**独立标记**（`-m contract`），不并入 `api` ——
 > 它们要起本地服务、按 spec 生成请求，属于另一档耗时（约 20 秒），
@@ -822,15 +828,15 @@ python tools/check_retry.py             23/23 通过，退出码 0（原 12 条 
 > **marker 真的重叠，别做加法**：`-m api` 的 132 条 = `api and mes` 54 条 + `api and login` 29 条
 > + 只属接口目录的 49 条（`-m perf` 的 2 条就在这 49 条里）；另有 `mes and not api` 10 条。
 > 所以 132 = 49 + 54 + 29 这个加法成立，但 "49 + 54 + 29" 里的 54、29 已经分别被 `-m mes`、`-m login` 数过一遍。
-> 全量 636 = 49 接口 + 34 UI + 64 MES + 29 登录 + 224 契约 + 236 平台层自测（这六组互不重叠，加法成立）。
+> 全量 715 = 49 接口 + 34 UI + 64 MES + 29 登录 + 224 契约 + 315 平台层自测（这六组互不重叠，加法成立）。
 > **覆盖率两行同一个道理**：`--cov=.` 的分母里含 `qaplat/` 与 `mes_web/` 整目录
 > （`testcases/` 自 2026-11-02 起已排除，见下面「分母口径变了」那段），
-> 所以 `not ui` 是 4204 分母 / 未覆盖 654 / **84%**，
-> 而只跑 `-m api` 的分母是 3880 / 未覆盖 1572 / **59%（59.48%）**。
-> 两组的分母差 324 条，差的正是 `-m api` 摸不到的那些文件——所以两个百分比不可比，
+> 所以 `not ui` 是 4203 分母 / 未覆盖 641–644（随运行波动）/ **85%**，
+> 而只跑 `-m api` 的分母是 3906 / 未覆盖 1598 / **59%（59.09%）**。
+> 两组的分母差 297 条，差的正是 `-m api` 摸不到的那些文件——所以两个百分比不可比，
 > 门禁挂在 `-m api` 上只能拿 59% 这一栏说事。
-> `-m api` 不 import `testcases/` 里的平台层用例，分母比 `not ui` 少 324 条，
-> 但那 324 条里有相当一部分是被 `-m api` 覆盖不到的模块，所以未覆盖行数反而更多。
+> `-m api` 不 import `testcases/` 里的平台层用例，分母比 `not ui` 少 297 条，
+> 但那 297 条里有相当一部分是被 `-m api` 覆盖不到的模块，所以未覆盖行数反而更多。
 > **未覆盖那一栏是区间，这是判据不是美化**：10-17、10-18 两轮复测累计跑了 9 次
 > （`not ui` 串行 4 次、并行 `-n 4` 3 次，10-18 收官这轮又串行、并行各 1 次；
 > `-m api` 串行 3 次、并行 `-n 4` 3 次），
@@ -855,6 +861,13 @@ python tools/check_retry.py             23/23 通过，退出码 0（原 12 条 
 > 门槛同轮从 54 抬到 58（棘轮：门槛 = 当前实测 - 约 1.5pp，修完就抬，每轮只抬一次）。
 > 不抬的话 59.48% 配 54 会留下 5.5pp 的空档，等于把门禁悄悄放松了 —— 那和
 > 「为了让红变绿而调低阈值」是同一件事，只是方向相反。
+
+> **分母口径再变（2026-12-30）**：`.coveragerc` 的 `[run] omit` 又加了
+> `qaplat/llm_eval.py`（LLM / Agent 评测模块，由 `-m platform` 层的 79 条用例覆盖、97%；
+> `-m api` 口径下只被 import、27%）。不 omit 时 `-m api` 是 4389 语句 / 1952 未覆盖
+> （55.53%），跌破 58%；omit 后是 3906 / 1598（59.09%），`not ui` 是 4203 / 641–644（85%，未覆盖行随运行波动）。
+> 理由与 `testcases/*` 相同：测它的用例不在这一层跑。详见 `.coveragerc` 的注释与
+> [`docs/platform-llm-eval.md`](docs/platform-llm-eval.md)。
 
 > **`-m ui` 那一行是本次真的重跑过的**：命令是 `pytest -m ui -o addopts=`，
 > 结果是 `34 passed, 596 deselected in 33.36s`，退出码 0。收集数 34 条
@@ -1303,7 +1316,7 @@ AI 编码代理每次会话都是**冷启动**，它不知道「不要设 `PYTHO
 第三轮推翻了当时对外最好看的那个数字 ——「改 `mock_server/routers.py` 一行 →
 只选中 1 条用例、2.21s、89 倍提速」。核验发现它测的是**失真的索引**：
 `--cov-context=test` 的 context 在子进程 spawn 时被 `COV_CORE_CONTEXT` 固定，
-v2 会静默漏掉约 92% 的用例，正确行为是选中全量 712 条。**数字真、结论假。**
+v2 会静默漏掉约 92% 的用例，正确行为是选中全量 715 条。**数字真、结论假。**
 
 修法（`1f2f4ff`）是把 `mock_server/`、`login_app/`、`mes_web/`、`ui/` 加回
 `ALWAYS_FULL_PREFIXES`；那份文档自己留了一句：「数字真、结论假比直接写错更危险」。

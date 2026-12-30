@@ -10,6 +10,7 @@
 ``metrics``   恒 0
 ``report``    恒 0
 ``drift``     0 无漂移 / 1 有漂移
+``eval``      0 达标 / 1 未达标 / 2 用法或输入错误（规则检查 / judge 校准 / Agent 轨迹）
 ============  ==========================================================
 
 ``--db`` 是全局选项，必须写在子命令之前（``qaplat --db x.db gate --layer smoke``）；
@@ -26,7 +27,7 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from qaplat import gate, registry, report
+from qaplat import gate, llm_eval, registry, report
 from qaplat.gate import LAYERS, Layer, LayerSpec
 from qaplat.metrics import MetricsStore, RunRecord, case_outcomes_from_pairs, new_run_id
 from qaplat.paths import DEFAULT_DB, EXPORT_SCRIPT, ROOT
@@ -356,7 +357,7 @@ def _changed_files(text: str, drifted: bool) -> tuple[str, ...]:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="qaplat",
-        description="测试平台层：分层门禁 / 度量 / 覆盖矩阵 / 契约漂移",
+        description="测试平台层：分层门禁 / 度量 / 覆盖矩阵 / 契约漂移 / LLM 评测",
     )
     parser.add_argument(
         "--db",
@@ -415,6 +416,35 @@ def build_parser() -> argparse.ArgumentParser:
     p_drift_rec.add_argument("--script", default=None, metavar="PATH", help="漂移检查脚本路径")
     p_drift_rec.set_defaults(func=cmd_drift_record)
     p_drift.set_defaults(func=_help_handler(p_drift))
+
+    p_eval = sub.add_parser("eval", help="LLM / Agent 评测（规则检查 / judge 校准 / Agent 轨迹）")
+    e_sub = p_eval.add_subparsers(dest="eval_command", metavar="<子命令>")
+    p_ans = e_sub.add_parser("answers", help="规则层：对模型答案跑确定性 checks，算通过率")
+    p_ans.add_argument("--dataset", required=True, metavar="PATH", help="golden 集 JSONL")
+    p_ans.add_argument("--answers", required=True, metavar="PATH", help="模型答案 JSONL（id + answer）")
+    p_ans.add_argument("--min-pass-rate", type=float, default=0.8, metavar="RATE", help="通过率门槛（0-1，默认 0.8）")
+    p_ans.add_argument("--json", action="store_true", help="输出 JSON 而不是文本摘要")
+    p_ans.add_argument("--out", default=None, metavar="PATH", help="把 Markdown 报告写到该路径")
+    p_ans.set_defaults(func=llm_eval.cmd_answers)
+    p_cal = e_sub.add_parser("calibrate", help="judge 校准：judge 判定 vs 人工标签（kappa / 漏放率）")
+    p_cal.add_argument("--judge", required=True, metavar="PATH", help="judge 判定 JSONL（id + verdict）")
+    p_cal.add_argument("--human", required=True, metavar="PATH", help="人工标签 JSONL（id + label）")
+    p_cal.add_argument("--min-kappa", type=float, default=0.6, metavar="K", help="kappa 门槛（默认 0.6）")
+    p_cal.add_argument("--max-false-pass", type=float, default=0.05, metavar="RATE", help="漏放率上限（默认 0.05）")
+    p_cal.add_argument("--min-samples", type=int, default=10, metavar="N", help="最少标注样本数（默认 10）")
+    p_cal.add_argument("--json", action="store_true", help="输出 JSON 而不是文本摘要")
+    p_cal.add_argument("--out", default=None, metavar="PATH", help="把 Markdown 报告写到该路径")
+    p_cal.set_defaults(func=llm_eval.cmd_calibrate)
+    p_traj = e_sub.add_parser("trajectories", help="Agent 轨迹：必需工具 / 禁用工具 / 步数 / 最终答案")
+    p_traj.add_argument(
+        "--traces", required=True, metavar="PATH", help="轨迹 JSONL（id + steps + final_answer + expect）"
+    )
+    p_traj.add_argument("--min-success-rate", type=float, default=0.8, metavar="RATE", help="成功率门槛（默认 0.8）")
+    p_traj.add_argument("--max-avg-steps", type=float, default=None, metavar="N", help="平均步数上限（默认不设）")
+    p_traj.add_argument("--json", action="store_true", help="输出 JSON 而不是文本摘要")
+    p_traj.add_argument("--out", default=None, metavar="PATH", help="把 Markdown 报告写到该路径")
+    p_traj.set_defaults(func=llm_eval.cmd_trajectories)
+    p_eval.set_defaults(func=_help_handler(p_eval))
 
     return parser
 

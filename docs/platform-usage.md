@@ -70,6 +70,13 @@ $py = '.\.venv\Scripts\python.exe'
 | `metrics flaky [--last N]` | 只看跨轮次不稳定用例 | `0` |
 | `report [--out DIR]` | 生成静态 HTML 报表 | `0` |
 | `drift record --commit <sha>` | 调 `scripts/export_openapi.py --check` 并落库 | `0` 无漂移 / `1` 有漂移 |
+| `eval answers --dataset <jsonl> --answers <jsonl>` | 规则层：对模型答案跑确定性 checks，算通过率并与门槛比对 | `0` 达标 / `1` 未达标 / `2` 用法或输入错误 |
+| `eval calibrate --judge <jsonl> --human <jsonl>` | judge 校准：Cohen's kappa / 漏放率 / 样本数门槛 | 同上 |
+| `eval trajectories --traces <jsonl>` | 轨迹层：必需工具 / 禁用工具 / 步数预算 / 最终答案 | 同上 |
+
+> `eval` 三个子命令的判定逻辑、JSONL schema、指标公式与门槛理由见
+> [`platform-llm-eval.md`](platform-llm-eval.md)。它们**不调用任何模型**——只做判定与
+> 门禁口径，答案、judge 判定、Agent 轨迹都由外部生成后以 JSONL 喂进来。
 
 > `run` 与 `gate` 的区别：`run` 只是「换个方式跑 pytest」，适合本地开发；`gate` 会**落库**
 > 并**判阈值**，是流水线该调的那个。落库顺序是「先写库再判定」，所以**门禁失败的那一轮

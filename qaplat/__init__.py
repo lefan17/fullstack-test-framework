@@ -7,6 +7,7 @@
 - ``registry`` 用例 ↔ operationId 覆盖矩阵（归属只取显式 ``covers`` marker 与源码路径字符串）
 - ``classify`` 失败归因（环境 / 数据 / 被测缺陷 / 真实回归 / 未知）
 - ``report``   静态 HTML 报表
+- ``llm_eval`` LLM / Agent 评测（规则检查 / judge 校准 / Agent 轨迹）
 
 包名是 ``qaplat`` 而不是 ``platform``：仓库根的 ``conftest.py`` 把 ``ROOT_DIR`` 插进
 ``sys.path[0]``，若存在 ``platform/`` 目录会遮蔽标准库 ``platform`` 模块——而 pytest 自身

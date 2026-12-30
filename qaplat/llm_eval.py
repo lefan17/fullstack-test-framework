@@ -741,10 +741,10 @@ def trajectory_markdown(report: TrajectoryReport) -> str:
 
 # --------------------------------------------------------------------------- CLI 命令实现
 #
-# 三个 eval 子命令的实现在这里而不是 cli.py：cli.py 只负责 argparse 接线。这样
-# 拆分的原因是可测量的——cli.py 位于 `-m api` 口径的覆盖率分母里，把几十行在
-# api 层跑不到的实现塞进去会无谓压低全局 TOTAL；而本模块整体由 `-m platform`
-# 层覆盖（.coveragerc 的 omit 也按这个口径只排除了本模块）。
+# 三个 eval 子命令的实现在这里而不是 cli.py：cli.py 只负责 argparse 接线，便于
+# 单测直接调命令函数，也让 `qaplat eval` 的实现集中在一个模块。平台层口径下
+# `qaplat/` 整体由 `-m platform` 的用例覆盖并设 91% 门禁（接口层口径
+# `.coveragerc.api` 排除 qaplat/*，见 docs/platform-llm-eval.md §6.1）。
 
 
 def _print_error(exc: Exception) -> int:

@@ -288,7 +288,7 @@ Set-Location D:\DSH\test-projects\fullstack-test-framework
 
 ### 6.1 口径：`qaplat/` 整体移出 `-m api` 分母，平台层自设门禁（2026-12-30 最终口径）
 
-当天早些时候先只把 `qaplat/llm_eval.py` 一个文件从 `.coveragerc` 的 omit 里排除是权宜之计：
+当天早些时候先只把 `qaplat/llm_eval.py` 一个文件移出 `.coveragerc` 的 omit 名单，是权宜之计：
 不 omit 时 `-m api` 的 TOTAL 是 **4389 语句 / 1952 未覆盖 = 55.53%**（跌破 58%），只 omit 它
 是 3906 / 1598 = 59.09%。但根因不在一个文件：**`-m api` 这一层的用例本来就不该为整个
 `qaplat/` 平台层记账**。最终做法与理由：

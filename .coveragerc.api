@@ -1,0 +1,20 @@
+# 接口层（`-m api`）覆盖率门禁专用配置：在 `.coveragerc` 的 omit 之外再排除 qaplat/*
+#
+# 用法（CI 的「运行接口自动化（含覆盖率门禁）」那一步）：
+#   pytest -m api -n 4 --dist loadfile \
+#     --cov=. --cov-config=.coveragerc.api --cov-report=term \
+#     --cov-report=json:.coverage.json --cov-report= --cov-fail-under=68
+#
+# 为什么：`-m api` 这一层的用例测的是接口与业务服务（apis/ common/ mock_server/
+# login_app/），不为 qaplat/ 平台层记账。平台层由 `-m platform` 那一步以
+# `--cov=qaplat` 单独设门禁（实测 93.40%，门槛 91%），不 omit 时 `-m api` 的
+# TOTAL 会被平台层拉低（2026-12-30 实测：含 qaplat/ 时 3906 语句 / 1598 未覆盖 =
+# 59.09%；排除 qaplat/ 后 2866 语句 / 851 未覆盖 = 70.31%）。
+#
+# 本文件与 `.coveragerc` 只差一行 omit（qaplat/*），改一处时记得同步另一处。
+[run]
+parallel = true
+omit =
+    perf/*
+    testcases/*
+    qaplat/*

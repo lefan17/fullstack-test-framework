@@ -103,14 +103,16 @@ note: please use --show-traceback to print a traceback when reporting a bug
 `--cov-context=test` 的 context 在子进程 spawn 时被 `COV_CORE_CONTEXT` 固定。
 改了启动方式等于把这部分覆盖率打回 0%。相关坑见下方 `api-regression-selector` 的记录。
 
-### 7. 覆盖率门禁有**两道**，别只盯仓库级
+### 7. 覆盖率门禁有**三道**，别只盯仓库级
 
-- **仓库级**：`--cov-fail-under=58`（同一命令实测 59.09%，余量约 1.09pp；分母已排除 `testcases/`，2026-12-30 起 `.coveragerc` 的 `[run] omit` 另含 `qaplat/llm_eval.py`——该模块由 `-m platform` 层 79 条用例覆盖 97%，`-m api` 口径下只有 27%，不 omit 时 `-m api` 会掉到 55.53%）
+- **接口层仓库级**：`--cov-fail-under=68`，口径 `.coveragerc.api`（omit `perf/*`、`testcases/*`、`qaplat/*`；2026-12-30 实测 2866 语句 / 851 未覆盖 = 70.31%，余量约 2.3pp）——`qaplat/` 平台层整体移出接口层分母，接口层不为平台层记账
 - **单文件级**：`scripts/check_coverage.py`，`[tool.coverage.perfile] fail_under=55`、
-  `min_statements=20`，CI 里 `if: always()` 且**无** `continue-on-error`
+  `min_statements=20`，CI 里 `if: always()` 且**无** `continue-on-error`（读接口层那份 JSON）
+- **平台层仓库级**：CI 的 `-m platform` 步骤 `--cov=qaplat --cov-fail-under=91`（2026-12-30 实测 1531 语句 / 101 未覆盖 = 93.40%，余量约 2.4pp；`COVERAGE_FILE=.coverage.platform` 不覆盖接口层的 `.coverage`）
 
-为什么需要第二道：`qaplat/cli.py` 253 语句在 `-m api` 口径下只有 13.8%，
-而仓库级门对个别模块的整体失守**完全不知情**。
+为什么需要单文件级：`qaplat/cli.py` 当时 253 语句在 `-m api` 口径下只有 13.8%，
+而仓库级门对个别模块的整体失守**完全不知情**。默认 `.coveragerc`（全量 `-m "not ui"`）
+不再 omit `qaplat/llm_eval.py`，2026-12-30 实测 4694 语句 / 647 未覆盖 = 86%。
 
 ## 硬约束
 

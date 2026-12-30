@@ -314,8 +314,9 @@ pytest --lf                 # 只重跑上次失败的用例
 cd traffic-replay; pytest   # 173 条
 
 # 带覆盖率门禁（CI 用的就是这套组合）
-pytest -m api -n 4 --dist loadfile --cov=. --cov-report=term --cov-report=json:.coverage.json --cov-report= --cov-fail-under=58
+pytest -m api -n 4 --dist loadfile --cov=. --cov-config=.coveragerc.api --cov-report=term --cov-report=json:.coverage.json --cov-report= --cov-fail-under=68
 python scripts/check_coverage.py --report .coverage.json   # 第二道：per-file 55%
+pytest -m platform --cov=qaplat --cov-report=term --cov-fail-under=91   # 第三道：平台层 91%（只量 qaplat/）
 ```
 
 > **关于 `flaky` 与 `quarantine` 两个标记（波 2）**：`testcases/api/` 那 33 条打公网
@@ -831,12 +832,10 @@ python tools/check_retry.py             23/23 通过，退出码 0（原 12 条 
 > 全量 715 = 49 接口 + 34 UI + 64 MES + 29 登录 + 224 契约 + 315 平台层自测（这六组互不重叠，加法成立）。
 > **覆盖率两行同一个道理**：`--cov=.` 的分母里含 `qaplat/` 与 `mes_web/` 整目录
 > （`testcases/` 自 2026-11-02 起已排除，见下面「分母口径变了」那段），
-> 所以 `not ui` 是 4203 分母 / 未覆盖 641–644（随运行波动）/ **85%**，
-> 而只跑 `-m api` 的分母是 3906 / 未覆盖 1598 / **59%（59.09%）**。
-> 两组的分母差 297 条，差的正是 `-m api` 摸不到的那些文件——所以两个百分比不可比，
-> 门禁挂在 `-m api` 上只能拿 59% 这一栏说事。
-> `-m api` 不 import `testcases/` 里的平台层用例，分母比 `not ui` 少 297 条，
-> 但那 297 条里有相当一部分是被 `-m api` 覆盖不到的模块，所以未覆盖行数反而更多。
+> 所以 `not ui` 是 4694 分母 / 未覆盖 647（随运行波动）/ **86%**（2026-12-30 重测，含 qaplat/），
+> 而只跑 `-m api` 的门禁口径（`.coveragerc.api`，再排除 `qaplat/*`）是 2866 分母 / 未覆盖 851 / **70%（70.31%）**。
+> 两组的分母差 1828 条 = `qaplat/` 1531 条 + `-m api` 摸不到的 297 条宿主层文件——所以两个百分比不可比，
+> 门禁挂在 `-m api` 上只能拿 70% 这一栏说事（平台层自己另有 91% 门禁，见下）。
 > **未覆盖那一栏是区间，这是判据不是美化**：10-17、10-18 两轮复测累计跑了 9 次
 > （`not ui` 串行 4 次、并行 `-n 4` 3 次，10-18 收官这轮又串行、并行各 1 次；
 > `-m api` 串行 3 次、并行 `-n 4` 3 次），
@@ -862,12 +861,18 @@ python tools/check_retry.py             23/23 通过，退出码 0（原 12 条 
 > 不抬的话 59.48% 配 54 会留下 5.5pp 的空档，等于把门禁悄悄放松了 —— 那和
 > 「为了让红变绿而调低阈值」是同一件事，只是方向相反。
 
-> **分母口径再变（2026-12-30）**：`.coveragerc` 的 `[run] omit` 又加了
-> `qaplat/llm_eval.py`（LLM / Agent 评测模块，由 `-m platform` 层的 79 条用例覆盖、97%；
-> `-m api` 口径下只被 import、27%）。不 omit 时 `-m api` 是 4389 语句 / 1952 未覆盖
-> （55.53%），跌破 58%；omit 后是 3906 / 1598（59.09%），`not ui` 是 4203 / 641–644（85%，未覆盖行随运行波动）。
-> 理由与 `testcases/*` 相同：测它的用例不在这一层跑。详见 `.coveragerc` 的注释与
-> [`docs/platform-llm-eval.md`](docs/platform-llm-eval.md)。
+> **分母口径再变（2026-12-30，最终口径）**：`qaplat/` 整体移出 `-m api` 分母。
+> 同日早些时候先只把 `qaplat/llm_eval.py` 一个文件 omit 掉（不 omit 时 `-m api` 是 4389 语句 /
+> 1952 未覆盖 = 55.53%，跌破 58%；omit 后 3906 / 1598 = 59.09%），但根因不在一个文件：
+> `-m api` 这一层的用例本来就不该为整个平台层记账。最终做法是：
+> - 默认 `.coveragerc` 恢复为只 omit `perf/*` 与 `testcases/*`：`-m "not ui" --cov=.` 含 qaplat/
+>   （含 `llm_eval.py`），实测 **4694 / 647 / 86%**（670 passed, 34 deselected, 11 xfailed）；
+> - CI 的 `-m api` 覆盖率门禁改用 `.coveragerc.api`（在默认 omit 之外再排除 `qaplat/*`），
+>   实测 **2866 / 851 / 70.31%**，门禁 **68%**（余量约 2.3pp，原 58% 作废）；
+> - `qaplat/` 平台层在 CI 的 `-m platform` 步骤有了自己的门禁：`--cov=qaplat --cov-fail-under=91`，
+>   实测 **1531 / 101 / 93.40%**（315 passed），余量约 2.4pp；
+> - 逐文件门禁（`scripts/check_coverage.py`，55%）仍读接口层那份 JSON，`qaplat/` 本来就不在它的判定范围。
+> 详见 `.coveragerc` / `.coveragerc.api` 的注释与 [`docs/platform-llm-eval.md`](docs/platform-llm-eval.md)。
 
 > **`-m ui` 那一行是本次真的重跑过的**：命令是 `pytest -m ui -o addopts=`，
 > 结果是 `34 passed, 596 deselected in 33.36s`，退出码 0。收集数 34 条
@@ -885,15 +890,17 @@ python tools/check_retry.py             23/23 通过，退出码 0（原 12 条 
 > 早期本文件把同一批 error 归因成"沙箱禁止 asyncio 建命名管道（`_winapi.CreateNamedPipe`）"，
 > 那个归因不成立：那 19 条 error 逐条都能用"缺浏览器"复现，没有一条是那个原因。
 >
-> **覆盖率门禁挂在 `-m api` 上，而它现在有 59%（59.48%），不是"全量"的 84%**：
+> **覆盖率门禁挂在 `-m api` 上（口径 `.coveragerc.api`），2026-12-30 实测 70%（70.31%），不是"全量"的 86%**：
 > 这两组的选取集**不再相同**（改造前它们恰好都是 92 条，所以旧文档里
 > "选取集完全相同"那句当时是对的，现在错了）。
-> 门禁定在 58：它要拦的是**退化**，不是卡住当前值（当前 59.48%，留约 1.5pp 余量）。
+> 门禁定在 68：它要拦的是**退化**，不是卡住当前值（当前 70.31%，留约 2.3pp 余量）。
 >
-> **当前值（2026-11-02，排除 testcases/ 这棵树）**：`not ui` 分母 4204、未覆盖 654、**84%**；
-> `api` 分母 3880、未覆盖 1572、**59%（59.48%）**。
-> 上一版（2026-10-19，分母含 `testcases/`）是 `not ui` 8916/1177–1183/87% 与
-> `api` 8597/3847/55.25%；两栏的分母各少掉 4767 条测试代码语句，百分比的下移纯粹来自这里。
+> **当前值（2026-12-30）**：`not ui` 分母 4694、未覆盖 647、**86%**（含 qaplat/）；
+> `api`（`.coveragerc.api` 口径）分母 2866、未覆盖 851、**70%（70.31%）**；
+> 平台层（`--cov=qaplat`）分母 1531、未覆盖 101、**93%（93.40%）**，门禁 91%。
+> 2026-11-02 的旧值（`not ui` 4204/654/84%、`api` 3880/1572/59.48%）与 2026-10-19 的旧值
+> （`not ui` 8916/1177–1183/87%、`api` 8597/3847/55.25%）只作历史参考：
+> 分母的变化来自 omit 口径（`testcases/`、`qaplat/`）与新增的 qaplat 语句，不是代码退化。
 >
 > **以下为历史记录，分母已作废。** 它记的是"当时在某棵树上串行测了几次"，
 > 把里面的分母与未覆盖数换成新值就等于伪造记录，所以下面的数字原样保留，只作溯源用：
@@ -1155,7 +1162,7 @@ ADMIN 角色、读写混合（read:write = 8:1）、`wait_time = 0`（用户数�
 | `lint` | `ruff check .` + `ruff format --check .`（规则全部来自仓库根的 `ruff.toml`） | ✅ 拦 |
 | `typecheck` | `python -m mypy`（配置来自 `pyproject.toml`） | ✅ 拦 |
 | `windows` | `ruff check .` + `ruff format --check .` + `python -m mypy` + `pytest -m api`，在 `windows-latest` 上再跑一遍；不装浏览器、不跑 UI | ✅ 拦 |
-| `test` | 先做契约漂移门禁 → 契约属性测试 → 再跑六组用例（接口含覆盖率门禁 → UI → 业务全链路 → 登录契约 → 流量回放子项目 → 平台层自测）→ qaplat 门禁（pr 层）→ 禅道上报桩服务 → 用例编号索引自检 → 重试与代理回退离线自检 → 依赖清单一致性自检 → 汇总 flaky 治理账本 + 生成 Allure 报告 | ✅ 拦（**UI 那一步除外**） |
+| `test` | 先做契约漂移门禁 → 契约属性测试 → 再跑六组用例（接口含覆盖率门禁 68% → UI → 业务全链路 → 登录契约 → 流量回放子项目 → 平台层自测含 qaplat 覆盖率门禁 91%）→ LLM / Agent 评测样例门禁（qaplat eval，含未达标退出 1 断言）→ qaplat 门禁（pr 层）→ 禅道上报桩服务 → 用例编号索引自检 → 重试与代理回退离线自检 → 依赖清单一致性自检 → 汇总 flaky 治理账本 + 生成 Allure 报告 | ✅ 拦（**UI 那一步除外**） |
 | `security` | `pip-audit --requirement requirements.lock --strict` | ❌ 不拦（见下） |
 | `pre-commit` | `pre-commit run --all-files`，验证 hook 配置本身没腐烂；再跑 `scripts/check_gate_policy.py` 校验门禁策略没腐烂 | ✅ 拦 |
 | `commit-convention` | 拿最近 30 条真实提交跑 `scripts/check_commit_msg.py` | ✅ 拦（逐条警告，不聚合） |
@@ -1205,14 +1212,17 @@ qaplat 平台的 5 页 HTML 报表除了进 Artifacts，还会被 `pages` job �
   该镜像已被 Docker Hub 下架，报 `failed to resolve source metadata`，
   结果整个 job 在第一步就失败、连测试都没跑到。第三方 action 的这种腐烂
   是真实工程里常见的一类风险：**引用别人的东西，就要承担它某天消失的代价。**
-- **覆盖率门禁有两道，仓库级 58% + per-file 55%**：仓库级那道按语句数加权
+- **覆盖率门禁有三道：接口层 68% + per-file 55% + 平台层 91%**：仓库级那道按语句数加权
   平均，**结构上就看不出单点失守**——一个模块整体掉到 0%，只要总量还高于
-  58，它就是绿的。本仓库的真实形状是 `qaplat/cli.py`（253 语句）在 `-m api`
+  68，它就是绿的。本仓库的真实形状是 `qaplat/cli.py`（当时 253 语句）在 `-m api`
   口径下只有 13.8%，当时没有任何门禁会对此提出异议。第二道读**同一份**
   `--cov-report=json` 产物（不重跑，否则要么多花 100 秒，要么用一个更小的
   子集算出另一套数字，那时候"全局 55%、per-file 87%"会同时出现在两份报告里，
   谁也说不清哪个才算数），配置和排除理由都住在 `pyproject.toml` 的
-  `[tool.coverage.perfile]` 旁边。阈值是**棘轮不是目标**：看到红灯该做的是
+  `[tool.coverage.perfile]` 旁边。第三道是平台层自己的仓库级门禁：
+  `-m platform` 步骤加 `--cov=qaplat --cov-fail-under=91`，与接口层口径
+  （`.coveragerc.api` 排除 `qaplat/*`）互为两半——各层的分母只算这一层用例
+  该覆盖的代码，平台层不再靠接口层的分母"借住"。阈值是**棘轮不是目标**：看到红灯该做的是
   补测试，不是调低它——本仓的 `ruff format` 曾经长期挂在 `continue-on-error`
   下，就是这么废掉的。
   脚本还会**验证每条 `exclude` 路径真实存在**：写错的排除等于没写，但它

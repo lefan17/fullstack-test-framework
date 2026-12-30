@@ -89,20 +89,23 @@ $env:TEST_ENV = "prod"; pytest     # → data/config.prod.yaml
 直接读 `config.yaml`）逐字节一致。这条已经有回归保护——
 CI 里跑的就是默认档的 681 条用例（`-m "not ui"` 的收集数，全仓共 715 条）。
 
-### 6. 覆盖率门禁有两道：仓库级 58% 与 **per-file 55%**，别只盯着前者
+### 6. 覆盖率门禁有三道：接口层 68%、**per-file 55%**、平台层 91%，别只盯着仓库级
 
 ```powershell
-# 第一道（仓库级，CI 里由 --cov-fail-under 判）
-pytest -m api -n 4 --dist loadfile --cov=. --cov-report=term `
-  --cov-report=json:.coverage.json --cov-fail-under=58
+# 第一道（接口层仓库级，CI 里由 --cov-fail-under 判；口径 .coveragerc.api 排除 qaplat/）
+pytest -m api -n 4 --dist loadfile --cov=. --cov-config=.coveragerc.api --cov-report=term `
+  --cov-report=json:.coverage.json --cov-fail-under=68
 
 # 第二道（per-file，读上面那份 JSON，不重跑测试）
 python scripts/check_coverage.py --report .coverage.json
+
+# 第三道（平台层仓库级，只量 qaplat/ 自己）
+pytest -m platform --cov=qaplat --cov-report=term --cov-fail-under=91
 ```
 
 为什么需要第二道：仓库级门槛按语句数加权平均，**结构上看不见单点失守**。
-一个模块整体掉到 0%，只要总量还高于 54，第一道就是绿的。本仓库的真实
-形状是 `qaplat/cli.py`（253 语句）在 `-m api` 口径下只有 13.8%，而当时
+一个模块整体掉到 0%，只要总量还高于 68，第一道就是绿的。本仓库的真实
+形状是 `qaplat/cli.py`（当时 253 语句）在 `-m api` 口径下只有 13.8%，而当时
 没有任何门禁会提出异议。
 
 两条硬约束：

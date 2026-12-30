@@ -329,17 +329,24 @@ jobs:
         # 「全局看 56%、per-file 看 86%」两套数字打架）。
         run: |
           pytest -m api -n 4 --dist loadfile \
-            --cov=. --cov-report=term --cov-report=json:.coverage.json --cov-report= \
-            --cov-fail-under=58 \
+            --cov=. --cov-config=.coveragerc.api --cov-report=term --cov-report=json:.coverage.json --cov-report= \
+            --cov-fail-under=68 \
             --alluredir=allure-results
         env:
           # CI 网络比本地慢，阈值放宽，避免误报
           # （实测 GitHub runner 连 jsonplaceholder 常在 2-4 秒波动）
           MAX_RESPONSE_MS: "8000"
 
-      # 覆盖率门禁的数字来源（2026-11-02 重测）：分母 3880 / 未覆盖 1572 /
-      # **59%（59.48%）**。这一栏有运行间摆动（同一份代码同机也会变，最多见过 6 条），
-      # 所以判断只看百分比、不抠那几个数值。门禁取 58，留约 1.5pp 余量。
+      # 覆盖率门禁的数字来源（2026-12-30 重测，口径 `.coveragerc.api`：omit perf/*、
+      # testcases/*、qaplat/*）：分母 2866 / 未覆盖 851 / **70.31%**，门禁取 68
+      # （留约 2.3pp 余量）。这一栏有运行间摆动（同一份代码同机也会变，最多见过
+      # 几条），所以判断只看百分比、不抠那几个数值。
+      #
+      # ⚠️ 2026-12-30 分母从 3906 变到 2866，不是代码少了，是 **`.coveragerc.api`
+      # 把 `qaplat/` 整体排除出 `-m api` 口径**（平台层 1531 条语句由下面的
+      # `-m platform` 步骤以 `--cov=qaplat` 单独设门禁，实测 93.40%、门槛 91%；
+      # 接口层不再为平台层记账）。更早的 59.48% / 59.09% 是含 qaplat/ 时的旧口径，
+      # 只作历史参考。
       #
       # ⚠️ 2026-11-02 分母从 8647 变到 3880，不是代码少了，是 **`.coveragerc` 把
       # `testcases/` 排除出了分母**（4767 条测试代码，占旧分母的 55.1%）。原因：
@@ -391,10 +398,12 @@ jobs:
 
       # per-file 覆盖率门禁：拦住「单个模块整体失守」。
       #
-      # 为什么需要独立一步：上面那个 `--cov-fail-under=58` 是**仓库级**的，
-      # 按语句数加权平均。一个模块整体掉光，只要总量还高于 58，CI 就是绿的
-      # —— 这正是本仓库真实发生过的形状：`qaplat/cli.py`（253 语句）在
-      # `-m api` 口径下只有 13.8%，而全局门禁对此一无所知。
+      # 为什么需要独立一步：上面那个 `--cov-fail-under=68` 是**仓库级**的，
+      # 按语句数加权平均。一个模块整体掉光，只要总量还高于 68，CI 就是绿的
+      # —— 这正是本仓库真实发生过的形状：`qaplat/cli.py`（当时 253 语句）在
+      # `-m api` 口径下只有 13.8%，而全局门禁对此一无所知（后来 cli.py 随
+      # qaplat/ 一起移出了 api 口径，逐文件门禁仍拦 apis/ common/ mock_server/
+      # login_app/ 的单点失守）。
       #
       # 为什么它读上一档的 JSON 而不是自己再跑一次：重跑一遍覆盖率要么多花
       # 100 秒，要么用一个更小的子集算出**另一套数字**——那时候「全局 56%、
@@ -462,19 +471,60 @@ jobs:
         run: python -m pytest -q
 
       # qaplat 平台层自测：被测对象是**平台自己**——registry 的用例/operation 归属、
-      # metrics_store 的落盘格式、gate_layers 的门禁分层、drift_report_cli 的命令行契约，
-      # 实测 230 条（testcases/platform/ 下 12 个测试文件 + `__init__.py`）。
-      # 它必须独立成 step，理由与上面的 contract 那一步同理：这 230 条
+      # metrics_store 的落盘格式、gate_layers 的门禁分层、drift_report_cli 的命令行契约、
+      # LLM / Agent 评测（llm_eval），实测 315 条（testcases/platform/ 下 13 个测试
+      # 文件 + `__init__.py`）。
+      # 它必须独立成 step，理由与上面的 contract 那一步同理：这 315 条
       # **完全落在宿主层之外**——`-m "platform and (api or ui or mes or login or contract or perf)"`
       # 的收集数是 0，所以 `-m api` / `-m mes` / `-m login` 三步一条都跑不到它。
-      # 没有这一步，这 230 条在 CI 上永远不会被执行（改前实测：本文件全文没有
-      # `platform` 字样），平台层会静默腐烂——而门禁脚本 check_gate_policy.py 自己
-      # 就住在 scripts/ 下、由 qaplat 平台层提供分层与归属判定，它坏了没人知道。
+      # 没有这一步，这 315 条在 CI 上永远不会被执行，平台层会静默腐烂——而门禁脚本
+      # check_gate_policy.py 自己就住在 scripts/ 下、由 qaplat 平台层提供分层与归属
+      # 判定，它坏了没人知道。
       # 不设 continue-on-error：平台层红了就是真坏了，必须拦住流水线。
-      # 不开 -n：这 9 个文件里多是秒级单元测试，`-n` 的 worker 启动与各自导入开销
+      # 不开 -n：这 13 个文件里多是秒级单元测试，`-n` 的 worker 启动与各自导入开销
       # 大于收益（与 mes / login 同理）。
+      #
+      # 平台层覆盖率门禁（2026-12-30 新增）：`--cov=qaplat` 只量平台层自己，
+      # 实测 1531 语句 / 101 未覆盖 = 93.40%（cli.py 84%、gate.py 88%、
+      # llm_eval.py 97% 是覆盖最低的三个），门槛取 91（留约 2.4pp 余量）。
+      # 与接口层门禁（`.coveragerc.api` 排除 qaplat/）互为两半：各层的分母只算
+      # 这一层用例该覆盖的代码。COVERAGE_FILE 指到 `.coverage.platform`，避免覆盖
+      # 上面接口层门禁留下的 `.coverage`（后面的「把覆盖率写进流水线摘要」读的是
+      # 接口层那一份）。
       - name: 运行 qaplat 平台层自测（平台自身，独立于宿主层，失败即阻塞）
-        run: pytest -m platform --alluredir=allure-results
+        run: |
+          pytest -m platform \
+            --cov=qaplat --cov-report=term --cov-report= \
+            --cov-fail-under=91 \
+            --alluredir=allure-results
+        env:
+          COVERAGE_FILE: .coverage.platform
+
+      # LLM / Agent 评测样例门禁（qaplat eval）：上面平台层的 79 条用例只测
+      # llm_eval.py 的判定函数与 CLI 分支；这一步是让 `qaplat eval` 三个子命令
+      # 真的在样例数据上跑一遍，并把「达标退出 0 / 未达标退出 1」也钉住——
+      # 只断言退出 0 的话，一个「永远返回 0」的坏门禁也能通过。
+      # 样例数据全部是合成演示数据（data/llm_eval/README.md），不是真实模型评测。
+      - name: LLM / Agent 评测样例门禁（qaplat eval，含未达标样本断言）
+        run: |
+          set -uo pipefail
+          python -m qaplat.cli eval answers \
+            --dataset data/llm_eval/golden_dataset.jsonl \
+            --answers data/llm_eval/answers.jsonl
+          python -m qaplat.cli eval trajectories \
+            --traces data/llm_eval/agent_traces.jsonl
+          python -m qaplat.cli eval calibrate \
+            --judge data/llm_eval/judge_verdicts_strict.jsonl \
+            --human data/llm_eval/human_labels.jsonl
+          rc=0
+          python -m qaplat.cli eval calibrate \
+            --judge data/llm_eval/judge_verdicts.jsonl \
+            --human data/llm_eval/human_labels.jsonl || rc=$?
+          if [ "$rc" -ne 1 ]; then
+            echo "宽松 judge 样例应因漏放率 10.0% 超过 5.0% 退出 1，实际退出码 $rc"
+            exit 1
+          fi
+          echo "宽松 judge 样例按预期退出 1（漏放率 10.0% > 5.0%）"
 
       # qaplat 门禁真正跑一次（本轮新增）：在这之前 workflow 里对 qaplat 的调用
       # 只有 pages job 的 `registry build` / `drift record` / `report`，
@@ -647,12 +697,12 @@ jobs:
             echo ""
             echo "| 项目 | 结果 |"
             echo "|---|---|"
-            echo "| 接口用例 | \`pytest -m api\`（-n 4 --dist loadfile，含覆盖率门禁 58%） |"
+            echo "| 接口用例 | \`pytest -m api\`（-n 4 --dist loadfile，含覆盖率门禁 68%，口径 .coveragerc.api） |"
             echo "| 契约用例 | \`pytest -m contract\`（含漂移检测 \`export_openapi.py --check\`，样例数钉死 8） |"
             echo "| UI 用例 | \`pytest -m ui\`（失败不阻断） |"
             echo "| 业务全链路 | \`pytest -m mes\`（本地 Mock 后端，刻意串行） |"
             echo "| 登录契约 | \`pytest -m login\`（本地被测服务，钉住当前行为含 6 个已知缺陷） |"
-            echo "| qaplat 平台层 | \`pytest -m platform\`（平台自身：registry 覆盖矩阵、metrics_store、gate_layers、报表 CLI） |"
+            echo "| qaplat 平台层 | \`pytest -m platform\`（平台自身：registry 覆盖矩阵、metrics_store、gate_layers、报表 CLI、LLM / Agent 评测；含 qaplat 覆盖率门禁 91%） |"
             echo "| 流量回放 | \`traffic-replay\` 子项目（自带 pytest.ini，173 条，独立于根 marker 体系） |"
             echo "| 数据隔离 | \`data_isolation_check\`：会话结束时各表行数与库存合计必须回到基线 |"
             echo "| flaky 治理 | 只有显式标了 \`flaky\` 的 33 条会在指纹匹配时重跑 1 次（裸 \`@pytest.mark.flaky\` 全仓 0 处，无全局 \`--reruns\`；账本见 \`flaky-governance\` artifact） |"
@@ -677,7 +727,7 @@ jobs:
             python -m coverage report --skip-covered --skip-empty >> "$GITHUB_STEP_SUMMARY" 2>&1 || true
             echo '```' >> "$GITHUB_STEP_SUMMARY"
             echo "" >> "$GITHUB_STEP_SUMMARY"
-            echo "> 门禁值 58%（本组实测 59.48%，未覆盖 1572 条语句）。" >> "$GITHUB_STEP_SUMMARY"
+            echo "> 门禁值 68%（本组实测 70.31%，未覆盖 851 条语句；口径 \`.coveragerc.api\`：排除 perf/、testcases/、qaplat/）。" >> "$GITHUB_STEP_SUMMARY"
             echo "> \`mock_server/*\` 的数字**已经包含**由 fixture 拉起的真服务子进程（波 2 · P1-3）。" >> "$GITHUB_STEP_SUMMARY"
             echo "> 服务经 scripts/service_launcher.py 启动并优雅退出，coverage 分片由 pytest-cov 自动 combine。" >> "$GITHUB_STEP_SUMMARY"
           fi

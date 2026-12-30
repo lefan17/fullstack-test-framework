@@ -1,4 +1,10 @@
-# 覆盖率配置的唯一载荷点。
+# 覆盖率配置的唯一载荷点（默认口径）。
+#
+# 2026-12-30 起另有 `.coveragerc.api`：CI 的 `-m api` 覆盖率门禁那一步用
+# `--cov-config=.coveragerc.api` 指定它，在下面的 omit 之外再排除 `qaplat/*`
+# （接口层不为平台层记账；平台层由 `-m platform` 步骤的 `--cov=qaplat` 单独设
+# 门禁）。除那一步之外的所有覆盖率运行（`-m "not ui" --cov=.`、本地 `--cov=...`）
+# 都读本文件。
 #
 # 为什么单独一份 .coveragerc，而不是把配置塞进 pytest.ini 的 addopts：
 #   1. 这份配置的读者不止 pytest。被测服务跑在**子进程**里，那里的 coverage
@@ -49,30 +55,26 @@ parallel = true
 # 差额正好是 testcases/ 那 4767 条（自身覆盖 2465/4767 = 51.71%）。
 # `apis/ common/ mock_server/ login_app/` 一行没少。
 #
-# --- 2026-12-30：补上 qaplat/llm_eval.py ---
+# --- 2026-12-30（晚）：qaplat/ 整体移出 `-m api` 分母，平台层另设自己的门禁 ---
 #
-# 同一个理由换到「平台层评测模块」上：qaplat/llm_eval.py（LLM / Agent 评测：
-# 规则检查、judge 校准、Agent 轨迹）由 `-m platform` 层的 79 条用例覆盖，
-# 实测（仅这 79 条用例）491 条语句 / 16 条未覆盖 = 97%；而 `-m api` 口径下
-# 它只被 import、覆盖 27%（api 用例测的是接口，不会执行评测逻辑）。
+# 同一天早些时候新增 qaplat/llm_eval.py 时，只把这一个文件 omit 掉（当时是权宜
+# 之计：`-m api` 口径下它只被 import、覆盖率 27%，不 omit 会把 `-m api` 的
+# TOTAL 从 59.48% 压到 55.53%，跌破 58% 门禁）。但根因不在 llm_eval.py 一个
+# 文件：`-m api` 这一层的用例本来就不该为整个 qaplat/ 平台层记账——平台层
+# 有自己的 315 条用例（`-m platform`），现在也有自己的覆盖率门禁。
 #
-# 不 omit 的后果是实测过的：`-m api` 的 TOTAL 变成 4389 条语句 / 2437 条
-# 覆盖 = 55.53%，其中 304 条未覆盖来自这个模块（另有 cli.py 新增接线语句），
-# 把 59.48% 的基线直接压到 55.53%，跌破 58% 门禁 —— 掉下去的原因不是接口
-# 代码退化了，而是「测它的用例不在这层跑」。
-# 与 perf/* 的第一段理由逐字相同：测它的用例不在这一层，就不该由这一层
-# 的分母来记账。
+# 现在的口径（2026-12-30 实测）：
+#   - 本文件（默认）的 omit 只有 perf/* 与 testcases/*：`-m "not ui" --cov=.`
+#     这类全量口径仍把 qaplat/ 算进来（含 llm_eval.py），实测 86%（4694 语句 /
+#     647 未覆盖，未覆盖行随运行波动；详见 README 与 platform-llm-eval.md）；
+#   - CI 的 `-m api` 覆盖率门禁改用 `.coveragerc.api`（在默认 omit 之外再排除
+#     qaplat/*）：实测 TOTAL 2866 语句 / 851 未覆盖 = 70.31%，门禁 68%
+#     （见 test.yml 的「运行接口自动化（含覆盖率门禁）」）；
+#   - qaplat/ 平台层覆盖率门禁挂在 CI 的 `-m platform` 那一步：`--cov=qaplat`，
+#     实测 1531 语句 / 101 未覆盖 = 93.40%，门禁 91%。
 #
-# 为什么只 omit 这一个文件、而不是整个 qaplat/：
-#   - qaplat/ 其余模块早已在 `-m api` 分母里，59.48% 与 58% 阈值都是按那个
-#     口径钉的（README / AGENTS.md / 质量门禁策略.md / test.yml 的注释都引用
-#     了这组数字）；整体排除会把基线抬到约 70%，那是要另起一次阈值重定标的
-#     口径变更，不在本次范围内。
-#   - 逐文件判定里 qaplat/ 本来就整目录 exclude（见 pyproject.toml 的
-#     [tool.coverage.perfile]），这里只是让「TOTAL 的分母」与「perfile 的
-#     判定范围」对这一个模块保持同一口径。
-#   - 若将来把 qaplat/ 整体移出 `-m api` 分母并重新定标阈值，删掉这一行即可。
+# 逐文件判定（pyproject.toml 的 [tool.coverage.perfile]）里 qaplat/ 仍整目录
+# exclude——那张表是 api 口径的表，平台层的判定由它自己的门禁负责。
 omit =
     perf/*
     testcases/*
-    qaplat/llm_eval.py

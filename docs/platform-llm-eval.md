@@ -279,28 +279,33 @@ Set-Location D:\DSH\test-projects\fullstack-test-framework
 | 平台层全量 | `pytest -m platform -q` | **315 passed, 400 deselected**（原 236 + 新 79） |
 | 全仓收集 | `pytest --collect-only -q` | **715**（= 49 接口 + 34 UI + 64 MES + 29 登录 + 224 契约 + 315 平台层） |
 | 非 UI 全量 | `pytest -m "not ui" -q` | **670 passed, 34 deselected, 11 xfailed** |
-| 本模块覆盖率 | `pytest testcases/platform/test_llm_eval.py --cov=qaplat.llm_eval`（用临时 config 覆盖 omit，见下） | **491 语句 / 16 未覆盖 = 97%**（未覆盖的全是读入器错误分支与 CLI 输入错误分支） |
-| 接口层覆盖率门 | `pytest -m api -n 4 --dist loadfile --cov=. --cov-fail-under=58` | **132 passed；TOTAL 3906 语句 / 1598 未覆盖 = 59.09% ≥ 58%，退出码 0**（加本模块前基线 59.48%） |
-| 非 UI 覆盖率 | `pytest -m "not ui" --cov=.` | **670 passed, 34 deselected, 11 xfailed；TOTAL 4203 语句 / 644 未覆盖 = 85%**（两次独立复跑未覆盖为 641，分母 4203 与 85% 不变，属运行间波动） |
+| 本模块覆盖率 | `pytest -m platform --cov=qaplat`（平台层口径，见下） | **491 语句 / 16 未覆盖 = 97%**（未覆盖的全是读入器错误分支与 CLI 输入错误分支） |
+| 平台层覆盖率门 | `pytest -m platform --cov=qaplat --cov-report=term --cov-fail-under=91` | **315 passed；TOTAL 1531 语句 / 101 未覆盖 = 93.40% ≥ 91%，退出码 0**（cli.py 84%、gate.py 88%、llm_eval.py 97%） |
+| 接口层覆盖率门 | `pytest -m api -n 4 --dist loadfile --cov=. --cov-config=.coveragerc.api --cov-fail-under=68` | **132 passed；TOTAL 2866 语句 / 851 未覆盖 = 70.31% ≥ 68%，退出码 0**（口径排除 perf/*、testcases/*、qaplat/*；同日一次复跑出现 1 条公网耗时用例 `test_response_time_should_be_acceptable` 超时失败，与覆盖率口径无关） |
+| 非 UI 覆盖率 | `pytest -m "not ui" --cov=.` | **670 passed, 34 deselected, 11 xfailed；TOTAL 4694 语句 / 647 未覆盖 = 86%**（默认 `.coveragerc` 含 qaplat/ 与 llm_eval.py，未覆盖行随运行波动） |
+| CI 评测样例步 | 与 `test.yml` 的「LLM / Agent 评测样例门禁（qaplat eval，含未达标退出 1 断言）」相同 | 规则 9/10 退出 0；轨迹 5/6 退出 0；严格 judge 退出 0；宽松 judge 退出 1（漏放率 10% > 5%，已断言） |
 | 代码质量 | `ruff check` / `ruff format --check` / `mypy` | 全过 |
 
-### 6.1 为什么 `qaplat/llm_eval.py` 在 `.coveragerc` 的 omit 里
+### 6.1 口径：`qaplat/` 整体移出 `-m api` 分母，平台层自设门禁（2026-12-30 最终口径）
 
-`-m api` 口径下这个模块只被 `cli.py` import（覆盖率 27%），测它的 79 条用例在
-`-m platform` 层；不 omit 会把 `-m api` 的 TOTAL 从 59.48% 压到 **55.53%**（4389 语句 /
-1952 未覆盖），跌破 58% 门禁。理由与 `.coveragerc` 里 `perf/*`、`testcases/*` 逐字相同：
-**测它的用例不在这一层，就不该由这一层的分母来记账**。
+当天早些时候先只把 `qaplat/llm_eval.py` 一个文件从 `.coveragerc` 的 omit 里排除是权宜之计：
+不 omit 时 `-m api` 的 TOTAL 是 **4389 语句 / 1952 未覆盖 = 55.53%**（跌破 58%），只 omit 它
+是 3906 / 1598 = 59.09%。但根因不在一个文件：**`-m api` 这一层的用例本来就不该为整个
+`qaplat/` 平台层记账**。最终做法与理由：
 
-- 只 omit 这一个文件，不动 `qaplat/` 其余文件：59.48% 与 58% 阈值是按现有口径钉住的，
-  整体排除会抬到约 70%，那是要另起一次阈值重定标的口径变更；
+- 默认 `.coveragerc` 恢复为只 omit `perf/*`、`testcases/*`：`-m "not ui" --cov=.` 含
+  `qaplat/`（含 `llm_eval.py`），实测 **4694 语句 / 647 未覆盖 = 86%**；
+- CI 的 `-m api` 步骤改用 `--cov-config=.coveragerc.api`（在默认 omit 之外再排除
+  `qaplat/*`）：实测 **2866 语句 / 851 未覆盖 = 70.31%**，门禁 **68%**（余量约 2.3pp）；
+- `-m platform` 步骤用 `--cov=qaplat --cov-fail-under=91` 给平台层自己的门禁：实测
+  **1531 语句 / 101 未覆盖 = 93.40%**（余量约 2.4pp）；`COVERAGE_FILE=.coverage.platform`
+  不覆盖接口层的 `.coverage`；
 - 逐文件判定里 `qaplat/` 本来就整目录 exclude（`pyproject.toml` 的 `[tool.coverage.perfile]`），
-  omit 只是让「TOTAL 分母」与「perfile 判定范围」对这**一个模块**保持同一口径；
-- CI 的平台层 job 是 `pytest -m platform --alluredir=allure-results`，**不带 `--cov`**，
-  omit 不会隐藏任何平台覆盖率门禁；
-- 本地想单独测这个模块的覆盖率时，用一个只含 `[run] parallel = true` 的临时 config 通过
-  `--cov-config` 覆盖即可（`.coveragerc` 的 omit 生效时 `--cov=qaplat.llm_eval` 会报
-  `No data to report`）；测完删掉临时 config。
-- 若将来把 `qaplat/` 整体移出 `-m api` 分母并重新定标阈值，删掉这一行即可。
+  它读的是接口层那份 JSON，与接口层口径（不含 qaplat/）一致；
+- 本地单测这个模块的覆盖率：默认 `.coveragerc` 下直接 `pytest testcases/platform/test_llm_eval.py --cov=qaplat.llm_eval`
+  即可（`llm_eval.py` 不再被 omit，不需要临时 config）。
+- 历史：2026-12-30 之前接口层门禁是含 `qaplat/` 的 58%（实测 59.48% / 59.09%）；本次
+  重新定标为 68%，旧值只作历史参考。
 
 ---
 
@@ -312,8 +317,9 @@ Set-Location D:\DSH\test-projects\fullstack-test-framework
   业务规则检查（`final_checks` 或外部断言）；`args` 只做记录。
 - **单次评测没有统计显著性**：通过率是点估计，不给置信区间，也不做多次采样平均。
 - **样例是合成数据**：`data/llm_eval/` 不是任何真实模型或真实人工标注的结果。
-- **未接入 CI job**：本模块是 `qaplat eval` 手动/脚本可调用的门禁口径，`test.yml` 里没有
-  专门跑评测数据的步骤（要接的话加一步 `python -m qaplat.cli eval ...` 即可，退出码语义已对齐）。
+- **CI 里只跑合成样例**：`test.yml` 的「LLM / Agent 评测样例门禁（qaplat eval，含未达标
+  退出 1 断言）」一步只验证三个子命令的命令行与退出码（含宽松 judge 必须退出 1 的断言）；
+  没有真实模型答案生成、judge 调用、真实轨迹采集。
 
 ---
 

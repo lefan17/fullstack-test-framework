@@ -310,17 +310,25 @@ def test_collect_cases_features_a_second_file(tmp_path) -> None:
 def test_collect_cases_raises_when_child_fails_and_yields_no_nodeids() -> None:
     """子进程非 0 退出、两条来源都空时必须吵，而不是返回一个空列表。
 
-    ``-p no_such_plugin_xyz`` 让子进程以 1 退出（插件导入失败），stdout 里一条 nodeid 都没有、
-    dump 也不会被写出。改前这里静默返回 ``[]``，在报表上就是「这份 spec 没有任何用例覆盖」——
-    一个看起来正常、实际没人测的数字。异常里必须带返回码与 stderr 尾部，否则等于没诊断。
+    ``-p no_such_plugin_xyz`` 让子进程以非 0 且非 5 的退出码结束（pytest 9.1 为 1 的插件导入失败，
+    pytest 9.2 改为 4 的 usage error），stdout 里一条 nodeid 都没有、dump 也不会被写出。
+    改前这里静默返回 ``[]``，在报表上就是「这份 spec 没有任何用例覆盖」——一个看起来正常、
+    实际没人测的数字。异常里必须带返回码与 stderr 尾部，否则等于没诊断。
     """
     with pytest.raises(registry.CaseCollectionError) as excinfo:
         registry.collect_cases(["-p", "no_such_plugin_xyz"])
 
     message = str(excinfo.value)
-    assert "returncode: 1" in message
+    # pytest 9.1 把插件导入错误记为 1，9.2 起记为 4（usage error）；断言真正要守的是
+    # 「非 0 且非 5 的退出码被原样写进诊断」，不要把某一个 pytest 小版本的枚举值钉死。
+    assert any(f"returncode: {code}" in message for code in (1, 4))
+    assert "returncode: 5" not in message
     assert "no_such_plugin_xyz" in message
-    assert "ImportError" in message, "异常要带子进程 stderr 的尾部，否则排查时等于没拿到现场"
+    # pytest 9.1 输出 ``ImportError: Error importing plugin ...``，9.2 改为
+    # ``ERROR: Error importing plugin ...: No module named ...``；两种格式都保留了现场。
+    assert ("ImportError" in message) or ("No module named" in message), (
+        "异常要带子进程 stderr 的尾部，否则排查时等于没拿到现场"
+    )
 
 
 def test_collect_cases_returns_empty_only_for_the_zero_collection_exit_code(tmp_path) -> None:

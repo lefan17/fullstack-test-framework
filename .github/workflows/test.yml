@@ -41,7 +41,7 @@ jobs:
 
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: 安装 Python 3.12
         uses: actions/setup-python@v7
@@ -79,7 +79,7 @@ jobs:
 
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: 安装 Python 3.12
         uses: actions/setup-python@v7
@@ -120,7 +120,7 @@ jobs:
 
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: 安装 Python 3.12
         uses: actions/setup-python@v7
@@ -194,7 +194,7 @@ jobs:
 
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: 安装 Python 3.12
         uses: actions/setup-python@v7
@@ -564,7 +564,7 @@ jobs:
 
       - name: 上传 qaplat 度量库（供 pages job 生成报表）
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: qaplat-db
           path: qaplat/.cache/qaplat.db
@@ -635,7 +635,7 @@ jobs:
       # 没有这一步它跑完就随 runner 一起没了。
       - name: 上传 flaky 治理账本
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: flaky-governance
           path: reports/flaky-governance.json
@@ -670,7 +670,7 @@ jobs:
 
       - name: 上传测试报告（可在 Actions 页面下载）
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: allure-report
           path: allure-report/
@@ -682,7 +682,7 @@ jobs:
       # 路径不存在，截图从来没被上传过。
       - name: 上传失败截图
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ui-screenshots
           path: testcases/ui/artifacts/
@@ -813,7 +813,7 @@ jobs:
 
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: 安装 Python 3.12
         uses: actions/setup-python@v7
@@ -868,7 +868,7 @@ jobs:
 
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: 安装 Python 3.12
         uses: actions/setup-python@v7
@@ -885,7 +885,7 @@ jobs:
 
       # 缓存 pre-commit 拉下来的 hook 环境。命中后这一步从 ~40 秒降到几秒。
       - name: 缓存 pre-commit 环境
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/pre-commit
           key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
@@ -920,7 +920,7 @@ jobs:
 
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # 需要历史提交才能校验，默认的浅克隆（depth 1）拿不到。
           fetch-depth: 30
@@ -964,7 +964,7 @@ jobs:
 
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: 安装 Python 3.12
         uses: actions/setup-python@v7
@@ -986,7 +986,7 @@ jobs:
       # 报告里最该看的两处：Aggregated 行与 knee 判定（summary.json）。
       - name: 上传压测结果
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: perf-results
           path: reports/perf/
@@ -1045,7 +1045,7 @@ jobs:
       contents: write
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: 安装 Python 3.12
         uses: actions/setup-python@v7

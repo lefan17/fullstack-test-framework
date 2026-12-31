@@ -14,6 +14,7 @@ annotated-types==0.8.0
     # via pydantic
 anyio==4.15.1
     # via
+    #   fastapi
     #   httpx
     #   schemathesis
     #   starlette
@@ -39,7 +40,7 @@ coverage==7.16.2
     # via pytest-cov
 execnet==2.1.2
     # via pytest-xdist
-fastapi==0.143.2
+fastapi==0.162.5
     # via -r requirements.txt
 graphql-core==3.2.13
     # via hypothesis-graphql
@@ -90,7 +91,7 @@ packaging==26.3
     # via
     #   pytest
     #   pytest-rerunfailures
-playwright==1.64.0
+playwright==1.66.1
     # via
     #   -r requirements.txt
     #   pytest-playwright
@@ -99,21 +100,20 @@ pluggy==1.6.0
     #   allure-python-commons
     #   pytest
     #   pytest-cov
-pydantic==2.14.1
+    #   pytest-xdist
+pydantic==2.14.4
     # via
     #   -r requirements.txt
     #   fastapi
-pydantic-core==2.50.1
+pydantic-core==2.50.5
     # via pydantic
-pyee==13.0.1
-    # via playwright
 pygments==2.21.0
     # via
     #   pytest
     #   rich
 pyrate-limiter==4.5.0
     # via schemathesis
-pytest==9.1.1
+pytest==9.2.0
     # via
     #   -r requirements.txt
     #   allure-pytest
@@ -134,11 +134,11 @@ pytest-playwright==0.10.0
     # via -r requirements.txt
 pytest-rerunfailures==16.7
     # via -r requirements.txt
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0
     # via -r requirements.txt
 python-slugify==8.0.4
     # via pytest-playwright
-pyyaml==6.0.3
+pyyaml==6.0.5
     # via
     #   -r requirements.txt
     #   schemathesis
@@ -171,7 +171,6 @@ typing-extensions==4.16.0
     #   opentelemetry-api
     #   pydantic
     #   pydantic-core
-    #   pyee
     #   referencing
     #   schemathesis
     #   starlette

@@ -9,10 +9,10 @@
 # （testcases/platform/test_metrics_store.py:140 的 approx(timedelta(0))），
 # 已改成 approx(timedelta(0), abs=timedelta(0))，所以 9.1.1 可以升。
 # 9.0.3 → 9.1.1 都是 patch/minor，已知行为差异仅此一处（本机全量实测通过）。
-pytest==9.1.1
+pytest==9.2.0
 pytest-html==4.2.0
 allure-pytest==2.13.5
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0
 # pytest-cov 卡在 6.x：7.0.0 起移除了 pytest_cov/embed.py 与 pytest_cov.pth，
 # 子进程覆盖率埋点（COV_CORE_* 通道）随之消失，
 # testcases/mes/test_coverage_collection.py 会红。6.3.0 是仍带这两个文件的最高版本。
@@ -31,7 +31,7 @@ pytest-rerunfailures==16.7
 
 # === 接口测试 ===
 requests==2.34.2
-PyYAML==6.0.3
+PyYAML==6.0.5
 jsonschema==4.26.0
 # httpx：traffic-replay 子项目直接用（traffic-replay/replay/player.py:30 `import httpx`、
 # :206 `httpx.AsyncClient`），而 CI test job 的「运行流量回放子项目自测」那一步跑的就是它，
@@ -43,7 +43,7 @@ jsonschema==4.26.0
 httpx==0.29.0
 
 # === UI 测试 ===
-playwright==1.64.0
+playwright==1.66.1
 pytest-playwright==0.10.0
 
 # === Mock 后端（testcases/mes/ 的业务全链路用例需要，见 mock_server/） ===
@@ -52,9 +52,9 @@ pytest-playwright==0.10.0
 # 报 ImportError: No module named 'fastapi'——分成两个文件省下的那点安装时间，
 # 远抵不过"新同事照 README 做完却跑不起来"的代价。
 # 版本精确 pin：范围式 spec 曾把 starlette 解析到 0.13.1 这种远古版本。
-fastapi==0.143.2
+fastapi==0.162.5
 uvicorn==0.54.0
-pydantic==2.14.1
+pydantic==2.14.4
 
 # === 契约驱动测试（testcases/contract/，见 docs/wave1-contract-handoff.md） ===
 # schemathesis 从 docs/openapi.json 生成请求做属性测试，所以它和 pytest / jsonschema

@@ -91,7 +91,7 @@ packaging==26.3
     # via
     #   pytest
     #   pytest-rerunfailures
-playwright==1.64.0
+playwright==1.66.1
     # via
     #   -r requirements.txt
     #   pytest-playwright
@@ -107,8 +107,6 @@ pydantic==2.14.4
     #   fastapi
 pydantic-core==2.50.5
     # via pydantic
-pyee==13.0.1
-    # via playwright
 pygments==2.21.0
     # via
     #   pytest
@@ -173,7 +171,6 @@ typing-extensions==4.16.0
     #   opentelemetry-api
     #   pydantic
     #   pydantic-core
-    #   pyee
     #   referencing
     #   schemathesis
     #   starlette
